@@ -1,7 +1,7 @@
-// Tiene la pagina disponibile anche senza connessione.
-// Se modifichi index.html, cambia il numero di versione qui sotto.
-const CACHE = "karaoke-v1";
-const FILES = ["./", "./index.html", "./manifest.webmanifest", "./icon-180.png", "./icon-512.png"];
+// Tiene la pagina disponibile anche con connessione debole.
+// Se modifichi i file, cambia il numero di versione qui sotto.
+const CACHE = "karaoke-v2";
+const FILES = ["./", "./index.html", "./config.js", "./manifest.webmanifest", "./icon-180.png", "./icon-512.png"];
 
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)));
@@ -13,14 +13,20 @@ self.addEventListener("activate", e => {
 });
 self.addEventListener("fetch", e => {
   if (e.request.method !== "GET") return;
-  if (e.request.mode === "navigate") {
-    // Pagina: prima la rete (per gli aggiornamenti), se manca la connessione la copia salvata
-    e.respondWith(fetch(e.request).then(r => { const c = r.clone(); caches.open(CACHE).then(x => x.put("./index.html", c)); return r; })
-      .catch(() => caches.match("./index.html")));
+  const url = new URL(e.request.url);
+  // File del sito: prima la rete (così vedi sempre la versione nuova), senza rete la copia salvata
+  if (url.origin === self.location.origin) {
+    e.respondWith(fetch(e.request).then(r => {
+      if (r.ok) { const c = r.clone(); caches.open(CACHE).then(x => x.put(e.request, c)); }
+      return r;
+    }).catch(() => caches.match(e.request).then(hit => hit || caches.match("./index.html"))));
     return;
   }
-  // Icone e font: prima la copia salvata
-  e.respondWith(caches.match(e.request).then(hit => hit || fetch(e.request).then(r => {
-    const c = r.clone(); caches.open(CACHE).then(x => x.put(e.request, c)); return r;
-  })));
+  // Caratteri tipografici: prima la copia salvata
+  if (url.hostname === "fonts.googleapis.com" || url.hostname === "fonts.gstatic.com") {
+    e.respondWith(caches.match(e.request).then(hit => hit || fetch(e.request).then(r => {
+      const c = r.clone(); caches.open(CACHE).then(x => x.put(e.request, c)); return r;
+    })));
+  }
+  // Tutto il resto (le richieste al Foglio Google) passa senza copie salvate
 });
